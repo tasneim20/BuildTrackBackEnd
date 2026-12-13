@@ -1,0 +1,97 @@
+[1mdiff --git a/src/main/java/com/buildtrack/buildtrakbakend/project/service/ProjectCreationService.java b/src/main/java/com/buildtrack/buildtrakbakend/project/service/ProjectCreationService.java[m
+[1mindex 794acaa..e7f4e40 100644[m
+[1m--- a/src/main/java/com/buildtrack/buildtrakbakend/project/service/ProjectCreationService.java[m
+[1m+++ b/src/main/java/com/buildtrack/buildtrakbakend/project/service/ProjectCreationService.java[m
+[36m@@ -1,4 +1,90 @@[m
+ package com.buildtrack.buildtrakbakend.project.service;[m
+ [m
+[32m+[m[32mimport com.buildtrack.buildtrakbakend.project.dto.CreateProjectRequest;[m
+[32m+[m[32mimport com.buildtrack.buildtrakbakend.project.dto.ProjectImageResponse;[m
+[32m+[m[32mimport com.buildtrack.buildtrakbakend.project.dto.ProjectResponse;[m
+[32m+[m
+[32m+[m[32mimport org.springframework.stereotype.Service;[m
+[32m+[m[32mimport org.springframework.web.multipart.MultipartFile;[m
+[32m+[m
+[32m+[m[32mimport java.io.IOException;[m
+[32m+[m[32mimport java.util.ArrayList;[m
+[32m+[m[32mimport java.util.List;[m
+[32m+[m
+[32m+[m[32m@Service[m
+ public class ProjectCreationService {[m
+[31m-}[m
+[32m+[m
+[32m+[m[32m    private final ProjectService projectService;[m
+[32m+[m[32m    private final ProjectImageService projectImageService;[m
+[32m+[m
+[32m+[m[32m    public ProjectCreationService([m
+[32m+[m[32m            ProjectService projectService,[m
+[32m+[m[32m            ProjectImageService projectImageService[m
+[32m+[m[32m    ) {[m
+[32m+[m[32m        this.projectService = projectService;[m
+[32m+[m[32m        this.projectImageService = projectImageService;[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    // Create project with multiple images[m
+[32m+[m[32m    public ProjectResponse createProjectWithImages([m
+[32m+[m[32m            CreateProjectRequest request,[m
+[32m+[m[32m            List<MultipartFile> images[m
+[32m+[m[32m    ) throws IOException {[m
+[32m+[m
+[32m+[m[32m        // Create project first[m
+[32m+[m[32m        ProjectResponse project = projectService.createProject(request);[m
+[32m+[m
+[32m+[m[32m        List<Long> uploadedImageIds = new ArrayList<>();[m
+[32m+[m
+[32m+[m[32m        try {[m
+[32m+[m
+[32m+[m[32m            // Upload project images[m
+[32m+[m[32m            if (images != null) {[m
+[32m+[m
+[32m+[m[32m                for (MultipartFile file : images) {[m
+[32m+[m
+[32m+[m[32m                    if (file == null || file.isEmpty()) {[m
+[32m+[m[32m                        continue;[m
+[32m+[m[32m                    }[m
+[32m+[m
+[32m+[m[32m                    ProjectImageResponse image =[m
+[32m+[m[32m                            projectImageService.uploadImage([m
+[32m+[m[32m                                    project.getId(),[m
+[32m+[m[32m                                    file[m
+[32m+[m[32m                            );[m
+[32m+[m
+[32m+[m[32m                    uploadedImageIds.add(image.getId());[m
+[32m+[m[32m                }[m
+[32m+[m[32m            }[m
+[32m+[m
+[32m+[m[32m            // Return project with its images[m
+[32m+[m[32m            return projectService.getProjectById(project.getId());[m
+[32m+[m
+[32m+[m[32m        } catch (Exception exception) {[m
+[32m+[m
+[32m+[m[32m            // Delete images that were uploaded successfully[m
+[32m+[m[32m            for (Long imageId : uploadedImageIds) {[m
+[32m+[m
+[32m+[m[32m                try {[m
+[32m+[m[32m                    projectImageService.deleteImage([m
+[32m+[m[32m                            project.getId(),[m
+[32m+[m[32m                            imageId[m
+[32m+[m[32m                    );[m
+[32m+[m
+[32m+[m[32m                } catch (Exception cleanupException) {[m
+[32m+[m[32m                    exception.addSuppressed(cleanupException);[m
+[32m+[m[32m                }[m
+[32m+[m[32m            }[m
+[32m+[m
+[32m+[m[32m            // Delete project if image upload fails[m
+[32m+[m[32m            try {[m
+[32m+[m[32m                projectService.deleteProject(project.getId());[m
+[32m+[m
+[32m+[m[32m            } catch (Exception cleanupException) {[m
+[32m+[m[32m                exception.addSuppressed(cleanupException);[m
+[32m+[m[32m            }[m
+[32m+[m
+[32m+[m[32m            throw exception;[m
+[32m+[m[32m        }[m
+[32m+[m[32m    }[m
+[32m+[m[32m}[m
+\ No newline at end of file[m
