@@ -12,9 +12,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import com.buildtrack.buildtrakbakend.project.service.ProjectImageService;
-import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.bind.annotation.RequestPart;
-import java.io.IOException;
 import org.springframework.web.bind.annotation.RequestPart;
 import java.util.List;
 
@@ -200,6 +197,40 @@ public class ProjectController {
                         "Project created with images successfully",
                         response
                 ));
+    }
+    // Get project members
+    @GetMapping("/{projectId}/members")
+    public ResponseEntity<ApiResponse<List<ProjectMemberResponse>>> getProjectMembers(
+            @PathVariable Long projectId
+    ) {
+
+        List<ProjectMemberResponse> members =
+                projectService.getProjectMembers(projectId);
+
+        return ResponseEntity.ok(
+                new ApiResponse<>(
+                        true,
+                        "Project members retrieved successfully",
+                        members
+                )
+        );
+    }
+    // Remove a project member
+    @DeleteMapping("/{projectId}/members/{memberId}")
+    public ResponseEntity<ApiResponse<Void>> removeProjectMember(
+            @PathVariable Long projectId,
+            @PathVariable Long memberId
+    ) {
+
+        projectService.removeProjectMember(projectId, memberId);
+
+        return ResponseEntity.ok(
+                new ApiResponse<>(
+                        true,
+                        "Project member removed successfully",
+                        null
+                )
+        );
     }
 
 }

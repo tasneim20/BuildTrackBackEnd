@@ -4,6 +4,7 @@ import com.buildtrack.buildtrakbakend.common.response.ApiResponse;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -50,6 +51,20 @@ public class GlobalExceptionHandler {
                 new ApiResponse<>(false, exception.getMessage(), null);
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAccessDenied(
+            AccessDeniedException exception) {
+
+        ApiResponse<Void> response =
+                new ApiResponse<>(
+                        false,
+                        exception.getMessage(),
+                        null
+                );
+
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(response);
     }
 
     @ExceptionHandler({

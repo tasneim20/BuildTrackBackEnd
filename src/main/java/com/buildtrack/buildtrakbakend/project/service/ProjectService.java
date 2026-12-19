@@ -1,4 +1,3 @@
-
 package com.buildtrack.buildtrakbakend.project.service;
 
 import com.buildtrack.buildtrakbakend.project.dto.AddProjectMemberRequest;
@@ -8,11 +7,12 @@ import com.buildtrack.buildtrakbakend.project.dto.ProjectResponse;
 import com.buildtrack.buildtrakbakend.project.dto.UpdateProjectRequest;
 import com.buildtrack.buildtrakbakend.project.dto.ProjectImageResponse;
 import com.buildtrack.buildtrakbakend.project.entity.Project;
+import com.buildtrack.buildtrakbakend.project.entity.ProjectImage;
 import com.buildtrack.buildtrakbakend.project.entity.ProjectMember;
-
 import com.buildtrack.buildtrakbakend.project.enums.ProjectMemberRole;
 import com.buildtrack.buildtrakbakend.project.enums.ProjectStatus;
 
+import com.buildtrack.buildtrakbakend.project.repository.ProjectImageRepository;
 import com.buildtrack.buildtrakbakend.project.repository.ProjectMemberRepository;
 import com.buildtrack.buildtrakbakend.project.repository.ProjectRepository;
 
@@ -22,8 +22,7 @@ import com.buildtrack.buildtrakbakend.user.repository.UserRepository;
 import com.buildtrack.buildtrakbakend.user.service.AuthService;
 
 import jakarta.transaction.Transactional;
-import com.buildtrack.buildtrakbakend.project.entity.ProjectImage;
-import com.buildtrack.buildtrakbakend.project.repository.ProjectImageRepository;
+
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
@@ -38,20 +37,24 @@ public class ProjectService {
     private final UserRepository userRepository;
     private final AuthService authService;
     private final ProjectImageRepository projectImageRepository;
+    private final ProjectImageService projectImageService;
 
     public ProjectService(
             ProjectRepository projectRepository,
             ProjectMemberRepository projectMemberRepository,
             ProjectImageRepository projectImageRepository,
             UserRepository userRepository,
-            AuthService authService
+            AuthService authService,
+            ProjectImageService projectImageService
     ) {
         this.projectRepository = projectRepository;
         this.projectMemberRepository = projectMemberRepository;
         this.projectImageRepository = projectImageRepository;
         this.userRepository = userRepository;
         this.authService = authService;
+        this.projectImageService = projectImageService;
     }
+
     // Create a new project
     @Transactional
     public ProjectResponse createProject(CreateProjectRequest request) {
@@ -63,14 +66,17 @@ public class ProjectService {
                     "Only project managers can create projects"
             );
         }
+
         if (projectRepository.existsByNameIgnoreCase(request.getName().trim())) {
             throw new IllegalArgumentException(
                     "A project with this name already exists"
             );
         }
+
         if (request.getStartDate() != null &&
                 request.getEndDate() != null &&
                 request.getEndDate().isBefore(request.getStartDate())) {
+
             throw new IllegalArgumentException(
                     "End date cannot be before start date"
             );
@@ -102,24 +108,64 @@ public class ProjectService {
     }
 
     // Get all projects
+    // Get all projects based on user role
+    @Transactional
     public List<ProjectResponse> getAllProjects() {
 
-        List<Project> projects = projectRepository.findAll();
+        User currentUser = authService.getCurrentUser();
+
+        List<Project> projects;
+
+        // Project Manager can see all projects
+        if (currentUser.getRole() == Role.PROJECT_MANAGER) {
+
+            projects = projectRepository.findAll();
+
+        } else {
+
+            // Regular user can only see projects they belong to
+            List<ProjectMember> memberships =
+                    projectMemberRepository.findByUserId(currentUser.getId());
+
+            projects = new ArrayList<>();
+
+            for (ProjectMember membership : memberships) {
+                projects.add(membership.getProject());
+            }
+        }
 
         return convertToProjectResponseList(projects);
     }
 
     // Get project by ID
+    @Transactional
     public ProjectResponse getProjectById(Long projectId) {
+
+        User currentUser = authService.getCurrentUser();
 
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Project not found"
                 ));
 
+        // Project managers can view all projects
+        if (currentUser.getRole() != Role.PROJECT_MANAGER) {
+
+            boolean isMember =
+                    projectMemberRepository.existsByProjectIdAndUserId(
+                            projectId,
+                            currentUser.getId()
+                    );
+
+            if (!isMember) {
+                throw new AccessDeniedException(
+                        "You are not a member of this project"
+                );
+            }
+        }
+
         return convertToProjectResponse(project);
     }
-
     // Update project
     @Transactional
     public ProjectResponse updateProject(
@@ -157,6 +203,7 @@ public class ProjectService {
         if (request.getStartDate() != null &&
                 request.getEndDate() != null &&
                 request.getEndDate().isBefore(request.getStartDate())) {
+
             throw new IllegalArgumentException(
                     "End date cannot be before start date"
             );
@@ -164,6 +211,7 @@ public class ProjectService {
 
         if (projectRepository.existsByNameIgnoreCaseAndIdNot(
                 request.getName().trim(), projectId)) {
+
             throw new IllegalArgumentException(
                     "A project with this name already exists"
             );
@@ -184,8 +232,6 @@ public class ProjectService {
 
         return convertToProjectResponse(updatedProject);
     }
-
-    // Delete project
 
     // Delete project
     @Transactional
@@ -218,16 +264,18 @@ public class ProjectService {
             );
         }
 
-        // Delete project memberships first
+        // Delete project images first
+        projectImageService.deleteProjectImages(projectId);
+
+        // Delete project memberships
         List<ProjectMember> members =
                 projectMemberRepository.findByProjectId(projectId);
 
         projectMemberRepository.deleteAll(members);
 
-        // Delete project after deleting its memberships
+        // Delete project
         projectRepository.delete(project);
     }
-
 
     // Add a team member to a project
     @Transactional
@@ -351,5 +399,113 @@ public class ProjectService {
         }
 
         return projectResponses;
+    }// Get project members
+    @Transactional
+    public List<ProjectMemberResponse> getProjectMembers(Long projectId) {
+
+        User currentUser = authService.getCurrentUser();
+
+        // Check if project exists
+        projectRepository.findById(projectId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Project not found"
+                ));
+
+        // Check current user's membership in this project
+        ProjectMember currentMembership =
+                projectMemberRepository.findByProjectIdAndUserId(
+                        projectId,
+                        currentUser.getId()
+                ).orElseThrow(() -> new AccessDeniedException(
+                        "You are not a member of this project"
+                ));
+
+        // Project managers must have manager membership in this project
+        if (currentUser.getRole() == Role.PROJECT_MANAGER &&
+                currentMembership.getRole() != ProjectMemberRole.PROJECT_MANAGER) {
+
+            throw new AccessDeniedException(
+                    "You are not the manager of this project"
+            );
+        }
+
+        // Get project members
+        List<ProjectMember> members =
+                projectMemberRepository.findByProjectId(projectId);
+
+        List<ProjectMemberResponse> responses = new ArrayList<>();
+
+        for (ProjectMember member : members) {
+
+            User user = member.getUser();
+
+            responses.add(
+                    new ProjectMemberResponse(
+                            member.getId(),
+                            user.getId(),
+                            user.getFirstName(),
+                            user.getLastName(),
+                            user.getEmail(),
+                            member.getRole(),
+                            member.getJoinedAt()
+                    )
+            );
+        }
+
+        return responses;
+    }
+
+    // Remove a team member from a project
+    @Transactional
+    public void removeProjectMember(Long projectId, Long memberId) {
+
+        User currentUser = authService.getCurrentUser();
+
+        // Only project managers can remove members
+        if (currentUser.getRole() != Role.PROJECT_MANAGER) {
+            throw new AccessDeniedException(
+                    "Only project managers can remove members"
+            );
+        }
+
+        // Check if project exists
+        projectRepository.findById(projectId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Project not found"
+                ));
+
+        // Check if current user is the manager of this project
+        ProjectMember managerMembership =
+                projectMemberRepository.findByProjectIdAndUserId(
+                        projectId,
+                        currentUser.getId()
+                ).orElseThrow(() -> new AccessDeniedException(
+                        "You are not the manager of this project"
+                ));
+
+        if (managerMembership.getRole() != ProjectMemberRole.PROJECT_MANAGER) {
+            throw new AccessDeniedException(
+                    "You are not the manager of this project"
+            );
+        }
+
+        // Find member to remove
+        ProjectMember memberToRemove =
+                projectMemberRepository.findByProjectIdAndUserId(
+                        projectId,
+                        memberId
+                ).orElseThrow(() -> new IllegalArgumentException(
+                        "Project member not found"
+                ));
+
+        // Prevent removing the project manager
+        if (memberToRemove.getRole() == ProjectMemberRole.PROJECT_MANAGER) {
+            throw new IllegalArgumentException(
+                    "Cannot remove the project manager"
+            );
+        }
+
+        // Remove member
+        projectMemberRepository.delete(memberToRemove);
     }
 }
