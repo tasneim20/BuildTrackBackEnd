@@ -155,6 +155,35 @@ public class ProjectImageService {
         }
     }
 
+    // Delete all images associated with a project
+    @Transactional
+    public void deleteProjectImages(Long projectId) {
+
+        List<ProjectImage> images =
+                projectImageRepository.findByProjectId(projectId);
+
+        // Delete images from Cloudinary
+        for (ProjectImage image : images) {
+
+            if (image.getPublicId() != null &&
+                    !image.getPublicId().isBlank()) {
+
+                try {
+                    cloudinaryService.deleteImage(image.getPublicId());
+
+                } catch (IOException exception) {
+                    throw new RuntimeException(
+                            "Failed to delete project image from Cloudinary",
+                            exception
+                    );
+                }
+            }
+        }
+
+        // Delete image records from database
+        projectImageRepository.deleteAll(images);
+    }
+
     // Check if current user is the project manager
     private boolean isProjectManager(
             Long projectId,
