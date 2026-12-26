@@ -28,10 +28,12 @@ public class ImageValidationService {
             "image/jpg",
             "image/png",
             "image/gif",
-            "image/bmp"
+            "image/bmp",
+            "image/webp"
     );
 
-    private static final String ACCEPTED_LABEL = "JPEG, PNG, GIF or BMP";
+    private static final String ACCEPTED_LABEL =
+            "JPEG, PNG, GIF, BMP or WebP";
 
     private static final String NOT_AN_IMAGE =
             "This file is not an image. Only " + ACCEPTED_LABEL
@@ -75,7 +77,7 @@ public class ImageValidationService {
     // content type fails here.
     private void requireImageSignature(MultipartFile file) throws IOException {
 
-        byte[] header = new byte[8];
+        byte[] header = new byte[12];
         int read;
 
         try (InputStream inputStream = file.getInputStream()) {
@@ -116,6 +118,19 @@ public class ImageValidationService {
                 && header[1] == 'I'
                 && header[2] == 'F'
                 && header[3] == '8') {
+            return true;
+        }
+
+        // WebP: "RIFF" then the size, then "WEBP"
+        if (length >= 12
+                && header[0] == 'R'
+                && header[1] == 'I'
+                && header[2] == 'F'
+                && header[3] == 'F'
+                && header[8] == 'W'
+                && header[9] == 'E'
+                && header[10] == 'B'
+                && header[11] == 'P') {
             return true;
         }
 
