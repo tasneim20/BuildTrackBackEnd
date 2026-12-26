@@ -7,6 +7,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -29,6 +31,23 @@ public class GlobalExceptionHandler {
 
         ApiResponse<List<String>> response =
                 new ApiResponse<>(false, "Validation failed", errors);
+
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+    }
+
+    @ExceptionHandler({
+            HttpMessageNotReadableException.class,
+            MethodArgumentTypeMismatchException.class
+    })
+    public ResponseEntity<ApiResponse<Void>> handleMalformedRequest(
+            Exception exception) {
+
+        // An unparseable body or path/query value - an unknown enum such as a
+        // role or an invitation status, or a non-numeric id - is the caller's
+        // mistake, not a server fault, so it must not fall through to the 500
+        // handler.
+        ApiResponse<Void> response =
+                new ApiResponse<>(false, "Malformed request", null);
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
     }

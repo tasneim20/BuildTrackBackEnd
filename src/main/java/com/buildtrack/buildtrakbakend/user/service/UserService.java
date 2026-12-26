@@ -9,6 +9,7 @@ import com.buildtrack.buildtrakbakend.user.repository.UserRepository;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class UserService {
@@ -16,6 +17,7 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
 
+    @Transactional
     public void register(CreateAccountRequest request) {
 
         if (this.userRepository.existsByEmail(request.getEmail())) {
@@ -32,7 +34,19 @@ public class UserService {
                 this.passwordEncoder.encode(request.getPassword())
         );
 
-        user.setRole(Role.TEAM_MEMBER);
+        // The caller chooses between TEAM_MEMBER and PROJECT_MANAGER.
+        // ADMIN is never self-assignable and must be granted out of band.
+        Role requestedRole = request.getRole();
+
+        if (requestedRole == Role.ADMIN) {
+            throw new IllegalArgumentException(
+                    "Role must be TEAM_MEMBER or PROJECT_MANAGER"
+            );
+        }
+
+        user.setRole(
+                requestedRole != null ? requestedRole : Role.TEAM_MEMBER
+        );
 
         this.userRepository.save(user);
     }

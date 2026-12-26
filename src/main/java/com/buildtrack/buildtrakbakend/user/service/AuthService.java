@@ -37,6 +37,13 @@ public class AuthService {
                 )
         );
 
+        // Authenticating inside the controller bypasses Spring Security's
+        // session-fixation protection, so rotate the session id here. Any
+        // session id held before login stops being valid.
+        if (httpRequest.getSession(false) != null) {
+            httpRequest.changeSessionId();
+        }
+
         SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
 
         securityContext.setAuthentication(authentication);

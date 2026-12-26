@@ -1,5 +1,8 @@
 package com.buildtrack.buildtrakbakend.project.service;
 
+import com.buildtrack.buildtrakbakend.invitation.service.InvitationService;
+import com.buildtrack.buildtrakbakend.notification.service.NotificationService;
+
 import com.buildtrack.buildtrakbakend.project.dto.AddProjectMemberRequest;
 import com.buildtrack.buildtrakbakend.project.dto.CreateProjectRequest;
 import com.buildtrack.buildtrakbakend.project.dto.ProjectMemberResponse;
@@ -38,6 +41,8 @@ public class ProjectService {
     private final AuthService authService;
     private final ProjectImageRepository projectImageRepository;
     private final ProjectImageService projectImageService;
+    private final InvitationService invitationService;
+    private final NotificationService notificationService;
 
     public ProjectService(
             ProjectRepository projectRepository,
@@ -45,7 +50,9 @@ public class ProjectService {
             ProjectImageRepository projectImageRepository,
             UserRepository userRepository,
             AuthService authService,
-            ProjectImageService projectImageService
+            ProjectImageService projectImageService,
+            InvitationService invitationService,
+            NotificationService notificationService
     ) {
         this.projectRepository = projectRepository;
         this.projectMemberRepository = projectMemberRepository;
@@ -53,6 +60,8 @@ public class ProjectService {
         this.userRepository = userRepository;
         this.authService = authService;
         this.projectImageService = projectImageService;
+        this.invitationService = invitationService;
+        this.notificationService = notificationService;
     }
 
     // Create a new project
@@ -263,6 +272,12 @@ public class ProjectService {
                     "You are not the manager of this project"
             );
         }
+
+        // Notifications reference both the project and its invitations, and
+        // an invitation's project_id is NOT NULL, so clear them in that order
+        // before anything else is removed.
+        notificationService.deleteForProject(projectId);
+        invitationService.deleteForProject(projectId);
 
         // Delete project images first
         projectImageService.deleteProjectImages(projectId);
@@ -489,11 +504,14 @@ public class ProjectService {
             );
         }
 
-        // Find member to remove
+        // Find member to remove.
+        // memberId is the membership id exposed as ProjectMemberResponse.id,
+        // not the user id - looking it up by user id would delete whichever
+        // member happened to share that number.
         ProjectMember memberToRemove =
-                projectMemberRepository.findByProjectIdAndUserId(
-                        projectId,
-                        memberId
+                projectMemberRepository.findByIdAndProjectId(
+                        memberId,
+                        projectId
                 ).orElseThrow(() -> new IllegalArgumentException(
                         "Project member not found"
                 ));
