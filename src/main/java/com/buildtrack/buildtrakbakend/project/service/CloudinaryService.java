@@ -13,13 +13,16 @@ public class CloudinaryService {
 
     private final Cloudinary cloudinary;
     private final ImageCompressionService imageCompressionService;
+    private final ImageValidationService imageValidationService;
 
     public CloudinaryService(
             Cloudinary cloudinary,
-            ImageCompressionService imageCompressionService
+            ImageCompressionService imageCompressionService,
+            ImageValidationService imageValidationService
     ) {
         this.cloudinary = cloudinary;
         this.imageCompressionService = imageCompressionService;
+        this.imageValidationService = imageValidationService;
     }
 
     public CloudinaryImageResult uploadProjectImage(
@@ -27,9 +30,9 @@ public class CloudinaryService {
             Long projectId
     ) throws IOException {
 
-        if (file == null || file.isEmpty()) {
-            throw new IllegalArgumentException("Image file is required");
-        }
+        // Every upload path reaches Cloudinary through this method, so the
+        // check belongs here: nothing can be stored without passing it.
+        imageValidationService.validate(file);
 
         // Compress image before uploading
         byte[] compressedImage =
